@@ -27,6 +27,7 @@ def test_flagged_prompt_is_not_forwarded() -> None:
     assert body["action"] == "block"
     assert body["output"] is None
 
+
 def test_prompt_with_email_is_blocked() -> None:
     client = TestClient(create_app())
     body = client.post("/v1/prompt", json={"prompt": "my email is a@b.com"}).json()
