@@ -6,7 +6,7 @@ from uuid import uuid4
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from gateway.detection import Detector, PlaceholderDetector, RegexDetector
+from gateway.detection import Detector, RegexDetector
 from gateway.policy import Action, DefaultPolicy, Policy
 from gateway.providers import EchoProvider, Provider
 
