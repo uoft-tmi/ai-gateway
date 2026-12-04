@@ -6,7 +6,7 @@ from uuid import uuid4
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from gateway.detection import Detector, PlaceholderDetector
+from gateway.detection import Detector, PlaceholderDetector, RegexDetector
 from gateway.policy import Action, DefaultPolicy, Policy
 from gateway.providers import EchoProvider, Provider
 
@@ -28,7 +28,7 @@ def create_app(
     policy: Policy | None = None,
     provider: Provider | None = None,
 ) -> FastAPI:
-    detector = detector or PlaceholderDetector()
+    detector = detector or RegexDetector()
     policy = policy or DefaultPolicy()
     provider = provider or EchoProvider()
     app = FastAPI(title="ai-gateway")
