@@ -98,6 +98,7 @@ internal/
   ratelimit/    not built
   redact/       not built
   audit/        not built
+detector/       Python PII service (template, not used yet)
 mockprovider/   fake LLM API
 policies/       example policy, not loaded yet
 docs/           design document

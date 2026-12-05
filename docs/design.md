@@ -23,6 +23,7 @@ Build a gateway for prompts that are sent to external model providers.
 ## Decisions
 
 - Language: Go for the gateway. Goroutines run the detection checks in parallel and handle streamed responses.
+- PII detection uses Python. The gateway itself stays in Go. See [PII detection](#pii-detection-proposed).
 - One gateway instance for v1. Rate limiting and policy loading sit behind interfaces, so more instances can be added later.
 - Development: everyone runs the whole system locally with Docker Compose. Nothing is hosted for now; a shared or demo instance can be added later if needed.
 - Model spending is capped by per-key budgets in the gateway itself. Everyday development uses a mock provider that costs nothing.
@@ -35,6 +36,28 @@ Proposed answer to the first open question, based on the categories in the propo
 - Personal information: names, email addresses, phone numbers, student and ID numbers
 - Client and internal data: client names, project codenames, internal hostnames and URLs
 - Source code, especially code with embedded secrets
+
+## PII detection (proposed)
+
+To confirm with the team: how the Python code connects to the gateway, and which library it uses.
+
+- A small Python service (`detector`) runs next to the gateway in Docker Compose. The gateway calls it over HTTP through the existing `Detector` interface, so `Finding`, `Action` and the public API stay the same.
+- It uses [Microsoft Presidio](https://github.com/microsoft/presidio), which combines patterns with spaCy named-entity recognition, and runs locally. It covers personal information such as names, email addresses and phone numbers. Student and ID numbers, client names and project codenames need custom recognisers.
+- The Go regex detectors keep handling credentials, and run in parallel with the service.
+- **Fail closed:** if the service is unreachable, times out, or returns an error or an invalid response, nothing is forwarded (`503`).
+- **Offsets:** `Finding` uses byte offsets, but Python string indices count characters. The service converts to UTF-8 byte offsets before replying, with tests on non-ASCII text.
+- **Privacy:** neither side logs prompts or detected values. The service is reachable only inside the Compose network, and its responses carry categories and offsets, not the values.
+- **Cost:** the service adds latency, memory and a larger image. The detection benchmark should measure latency as well as accuracy.
+
+Internal API:
+
+```
+POST /detect
+{"text": "Email jane.smith@example.com"}
+
+200 OK
+{"findings": [{"category": "email", "start": 6, "end": 28}]}
+```
 
 ## Architecture (v1)
 
@@ -54,6 +77,7 @@ flowchart TD
     client([Client app]) --> auth{"Valid key and<br/>within rate limit?"}
     auth -- No --> reject["Reject: 401 or 429"]
     auth -- Yes --> detect["Detect sensitive data<br/>(detectors run in parallel)"]
+    detect <-.-> pii["Python PII service<br/>(Presidio, proposed)"]
     detect --> policy{"Policy decision"}
     policyfile[("policy.yaml<br/>reloaded on change")] -.-> policy
 
@@ -83,7 +107,7 @@ Everyone runs the full system on their own laptop with Docker Compose. One comma
 - Git, and access to the team's GitHub repo
 - Docker Desktop (includes Docker Compose)
 - Go, latest stable release, to run tests and the gateway outside Docker
-- Python 3, for the benchmark scripts
+- Python 3, for the PII detection service and benchmark scripts
 - Optional: [Ollama](https://ollama.com), to test routing prompts to a local model
 
 ### Repository layout (proposed)
@@ -93,11 +117,12 @@ privacy-llm-gateway/
 ├── cmd/gateway/        # main.go: starts the HTTP server
 ├── internal/
 │   ├── ratelimit/      # in-memory rate limiter, behind an interface
-│   ├── detect/         # sensitive-data detectors (patterns first)
+│   ├── detect/         # Detector interface, regex patterns, PII service client
 │   ├── policy/         # loads policy.yaml and decides allow / redact / block / route local
 │   ├── redact/         # swaps values for placeholders and restores them
 │   ├── provider/       # clients for the mock, OpenAI, Anthropic, and Ollama
 │   └── audit/          # writes audit log entries to Postgres
+├── detector/           # Python: PII detection service
 ├── mockprovider/       # fake LLM API that returns canned replies
 ├── policies/
 │   └── policy.yaml
@@ -115,6 +140,7 @@ privacy-llm-gateway/
 | Service | Port | Purpose |
 | :--- | :--- | :--- |
 | gateway | 8080 | The Go gateway, with an OpenAI-compatible endpoint |
+| detector | internal only | Python PII detection service |
 | postgres | 5432 | Stores audit log entries |
 | mockprovider | 9000 | Fake LLM API for everyday development; costs nothing |
 | ollama (optional) | 11434 | Local model for the "route local" policy |
@@ -130,6 +156,7 @@ ANTHROPIC_API_KEY=
 DATABASE_URL=postgres://gateway:gateway@postgres:5432/gateway?sslmode=disable
 POLICY_FILE=/app/policies/policy.yaml
 LOCAL_MODEL_URL=http://ollama:11434
+DETECTOR_URL=http://detector:8081
 ```
 
 ### Example policy file
@@ -218,4 +245,5 @@ Getting this first run working end to end is the first milestone.
 - [ ] Get the first run working end to end with the mock provider
 - [ ] Build a labelled test set of 100 to 200 synthetic prompts for the detection benchmark
 - [ ] Choose the v1 detection approach: patterns first, then context
+- [ ] Confirm the Python PII service and Presidio
 - [ ] Assign an owner to each idea in the table
