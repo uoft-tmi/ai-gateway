@@ -1,125 +1,120 @@
 # ai-gateway
 
-A privacy-preserving gateway for prompts sent to external LLM providers. It detects sensitive information and applies a policy (**allow**, **redact**, **block**, or **route to a local model**) before anything leaves.
+[![CI](https://github.com/uoft-tmi/ai-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/uoft-tmi/ai-gateway/actions/workflows/ci.yml)
 
-> **Status:** Early prototype. The pieces are placeholders, and the design is open to change.
+A privacy-preserving gateway for prompts sent to external LLM providers. It checks each request for sensitive data and applies a policy before anything leaves.
 
-## Why
+> [!WARNING]
+> This is an early scaffold. **Do not send real sensitive data through it.**
 
-Organizations send sensitive data (internal documents, source code, credentials, client data) to external LLM providers, where it can be retained, logged, or exposed in an incident.
+## Features
 
-## Getting started
+| Feature | Status |
+| --- | --- |
+| OpenAI-compatible chat endpoint | Partial: `model` and `messages` only |
+| Detect emails and credentials with regex | Partial: a few patterns |
+| Block requests that contain findings | Working |
+| Forward to a provider | Mock provider only |
+| Redact values and restore them in replies | Not built |
+| Route to a local model | Not built |
+| Load rules from `policies/policy.yaml` | Not built |
+| Caller keys, rate limits and budgets | Not built |
+| Audit log | Not built |
 
-### 1. Install uv
-
-[uv](https://docs.astral.sh/uv/) manages the Python version, virtual environment, and dependencies.
-
-```sh
-# macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-### 2. Create the virtual environment
-
-From the project root:
-
-```sh
-uv sync
-```
-
-This creates `.venv/` and installs the versions locked in `uv.lock`. It uses the Python version in `.python-version`, downloading it if needed.
-
-### 3. Activate it (optional)
-
-`uv run` uses `.venv/` automatically. To run `python` or `pytest` directly, activate it first:
-
-```sh
-# macOS / Linux
-source .venv/bin/activate
-
-# Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-```
-
-Run `deactivate` to leave.
-
-### 4. Run and test
-
-```sh
-uv run uvicorn gateway.main:app --reload
-uv run pytest
-```
-
-With the server running, try a request from another terminal (macOS / Linux):
-
-```sh
-curl localhost:8000/v1/prompt -H 'Content-Type: application/json' -d '{"prompt": "hello"}'
-```
-
-### Managing dependencies
-
-```sh
-uv add <package>        # runtime dependency
-uv add --dev <package>  # development dependency
-```
-
-Commit both `pyproject.toml` and `uv.lock` after either command.
-
-## Contributing
-
-1. Create a branch from `main`.
-2. Before pushing, format and check your code:
-
-   ```sh
-   uv run ruff format
-   uv run ruff check --fix
-   uv run mypy
-   uv run pytest
-   ```
-
-3. Open a pull request. CI runs the same checks without modifying files.
-
-CI also scans the Git history for secrets with [Gitleaks](https://github.com/gitleaks/gitleaks).
-
-Project standards for people and coding agents are in `AGENTS.md`. Ruff and mypy settings are in `pyproject.toml`, and editor settings are in `.editorconfig`.
+The first milestone in the [design](docs/design.md), redacting an email and restoring it in the reply, is **not built yet**. Today such a request is blocked.
 
 ## How it works
 
 ```
-request ──▶ detect ──▶ decide ──▶ forward (only if allowed)
+request ──▶ detect ──▶ decide ──▶ provider (only if allowed)
 ```
 
-| File | Responsibility | Current placeholder |
+If detection or policy evaluation fails, nothing is forwarded.
+
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-docker/), or [Go](https://go.dev/dl/) 1.26 or later.
+
+```sh
+git clone https://github.com/uoft-tmi/ai-gateway.git
+cd ai-gateway
+docker compose up --build
+```
+
+To run without Docker, use two terminals:
+
+```sh
+go run ./mockprovider
+go run ./cmd/gateway
+```
+
+## Usage
+
+Send a chat request:
+
+```sh
+curl -i http://localhost:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "mock", "messages": [{"role": "user", "content": "hello"}]}'
+```
+
+The mock provider returns a canned reply. If you change the content to `Email jane.smith@example.com`, the gateway answers `403`:
+
+```json
+{"error":{"code":"blocked_by_policy","message":"request was blocked by policy"}}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Allowed and forwarded |
+| `400` | Invalid or unsupported request |
+| `403` | Blocked by policy |
+| `502` | The provider failed |
+| `503` | Detection or policy failed, so nothing was forwarded |
+
+Requests may contain only `model` and `messages`, each with a `role` and plain text `content`. Other fields, including `stream` and `temperature`, are rejected so that nothing reaches a provider unscanned.
+
+`GET /health` reports whether the gateway is up.
+
+## Configuration
+
+The gateway reads these environment variables:
+
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| `gateway/detection.py` | Find sensitive information | Detects nothing |
-| `gateway/policy.py` | Choose an action | Blocks if anything is found |
-| `gateway/providers.py` | Call a model | Echoes the prompt |
-| `gateway/main.py` | API, decision logging, health check | |
+| `PROVIDER` | `mock` | Only `mock` is supported |
+| `LISTEN_ADDR` | `127.0.0.1:8080` | Address to listen on |
+| `MOCK_PROVIDER_URL` | `http://localhost:9000` | Where to find the mock provider |
 
-**Do not send real sensitive data through this prototype.** It does not detect anything yet.
+## Project structure
 
-## Core goals
+```
+cmd/gateway/    starts the HTTP server
+internal/
+  server/       request handling
+  detect/       regex detectors
+  policy/       chooses an action
+  provider/     model clients
+  ratelimit/    not built
+  redact/       not built
+  audit/        not built
+mockprovider/   fake LLM API
+policies/       example policy, not loaded yet
+docs/           design document
+```
 
-- [ ] Protect sensitive information
-- [ ] Update policies across gateway instances
-- [ ] Work with any provider
-- [ ] Log decisions without storing sensitive data
-- [ ] Observe gateway instances
+## Development
 
-The first target is a single instance.
+```sh
+gofmt -w .
+go vet ./...
+go test -race ./...
+```
 
-## Ideas
+## Contributing
 
-- Detection benchmark and shadow mode
-- Duplicate prompt caching
-- Context-aware detection
-- User-defined policies
-- Failure handling and idempotency
-- Secure audit logging
+1. Create a branch from `main`.
+2. Run the development commands above.
+3. Open a pull request. CI checks formatting, runs the tests, and scans the Git history for secrets with [Gitleaks](https://github.com/gitleaks/gitleaks).
 
-## Open questions
-
-- What information are we specifically trying to protect?
+Project standards for people and coding agents are in [AGENTS.md](AGENTS.md).
