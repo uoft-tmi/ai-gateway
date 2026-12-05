@@ -1,0 +1,39 @@
+services:
+  gateway:
+    build: .
+    environment:
+      PROVIDER: ${PROVIDER:-mock}
+      LISTEN_ADDR: 0.0.0.0:8080
+      MOCK_PROVIDER_URL: http://mockprovider:9000
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      mockprovider:
+        condition: service_started
+
+  mockprovider:
+    build:
+      context: .
+      args:
+        CMD: ./mockprovider
+    environment:
+      LISTEN_ADDR: 0.0.0.0:9000
+    ports:
+      - "127.0.0.1:9000:9000"
+
+  # Not used yet: the audit log is not implemented.
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: gateway # local development only
+      POSTGRES_DB: gateway
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  # Not used yet: start with `docker compose --profile ollama up`.
+  ollama:
+    image: ollama/ollama
+    profiles: [ollama]
+    ports:
+      - "127.0.0.1:11434:11434"

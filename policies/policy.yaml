@@ -1,0 +1,13 @@
+# Example from docs/design.md. The gateway does not load this file yet.
+version: 1
+default_action: allow
+rules:
+  - name: credentials
+    detector: credential # API keys, tokens, private keys
+    action: block
+  - name: emails
+    detector: email
+    action: redact
+  - name: client-names
+    detector: client_name
+    action: route_local

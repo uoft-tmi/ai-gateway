@@ -1,23 +1,24 @@
 # Project standards
 
-Instructions for coding agents and contributors. See `README.md` for setup.
+Instructions for coding agents and contributors. See `README.md` for setup and
+`docs/design.md` for the design.
 
 ## Commands
 
 Before finishing any change, run:
 
 ```sh
-uv run ruff format
-uv run ruff check --fix
-uv run mypy
-uv run pytest
+gofmt -w .
+go vet ./...
+go test -race ./...
 ```
 
 ## Code
 
-- Add type hints to public functions and shared interfaces.
+- Add doc comments to exported identifiers.
 - Add or update tests for behaviour changes.
-- Manage dependencies with `uv add`, and explain new ones in the pull request.
+- Manage dependencies with `go get`, and explain new ones in the pull
+  request.
 - Keep changes within the scope of the issue.
 
 ## Privacy
@@ -29,6 +30,6 @@ uv run pytest
 
 ## Shared interfaces
 
-`Finding`, `Action`, the `Detector`, `Policy` and `Provider` protocols, and the
-API request and response formats connect the features. Changes to them need team
-review.
+`Finding`, `Action`, the `Detector`, `Policy` and `Provider` interfaces, and the
+API request and response formats connect the features.
+Changes to them need team review.

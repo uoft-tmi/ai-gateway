@@ -12,9 +12,7 @@
 
 ## Checklist
 
-- [ ] `uv run ruff check` and `uv run ruff format --check` pass
-- [ ] `uv run mypy` passes
-- [ ] `uv run pytest` passes
+- [ ] `gofmt -l .` is empty, and `go vet ./...` and `go test -race ./...` pass
 - [ ] Tests added or updated for behaviour changes
 - [ ] No prompts, secrets, or real sensitive data in code, tests, or logs
 - [ ] README updated if setup or behaviour changed
