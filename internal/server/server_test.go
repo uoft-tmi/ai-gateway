@@ -56,6 +56,7 @@ func TestChat(t *testing.T) {
 		forwarded int
 	}{
 		{"clean", fakeDetector{}, policy.Default{}, chatBody("hello"), 200, 1},
+		{"email with real detector", detect.Regex{}, policy.Default{}, chatBody("my email is a@b.com"), 403, 0},
 		{"flagged content", fakeDetector{}, policy.Default{}, chatBody("secret"), 403, 0},
 		{"flagged earlier message", fakeDetector{}, policy.Default{},
 			`{"model":"mock","messages":[{"role":"system","content":"secret"},{"role":"user","content":"hi"}]}`, 403, 0},

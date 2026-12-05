@@ -2,6 +2,7 @@ package detect
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,37 @@ func TestRegex(t *testing.T) {
 			}
 			if got[0].Category != tt.category || text[got[0].Start:got[0].End] != tt.value {
 				t.Fatalf("wrong category or position: %+v", got[0])
+			}
+		})
+	}
+}
+
+func TestRegexEmails(t *testing.T) {
+	tests := []struct {
+		text string
+		want []string
+	}{
+		{"my email is a@b.com, reply soon", []string{"a@b.com"}},
+		{"contact j.doe@mail.utoronto.ca today", []string{"j.doe@mail.utoronto.ca"}},
+		{"send it to first_last+tag@example.org.", []string{"first_last+tag@example.org"}},
+		{"cc a@b.com and c@d.ca", []string{"a@b.com", "c@d.ca"}},
+		{"follow me @handle", nil},
+		{"user@localhost", nil},
+		{"my email isn't working", nil},
+		{"version a@b.1", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.text, func(t *testing.T) {
+			findings, err := Regex{}.Detect(context.Background(), tt.text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, f := range findings {
+				got = append(got, tt.text[f.Start:f.End])
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
 	}

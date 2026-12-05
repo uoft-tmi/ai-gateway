@@ -12,7 +12,7 @@ var patterns = []struct {
 	category string
 	re       *regexp.Regexp
 }{
-	{"email", regexp.MustCompile(`[\p{L}\p{N}_.+-]+@[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+`)},
+	{"email", regexp.MustCompile(`[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}_-]+\.)+\p{L}{2,}`)},
 	{"credential", regexp.MustCompile(`sk-[A-Za-z0-9_-]{20,}`)},
 	{"credential", regexp.MustCompile(`AKIA[0-9A-Z]{16}`)},
 	{"credential", regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36}`)},
