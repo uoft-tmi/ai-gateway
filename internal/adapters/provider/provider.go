@@ -1,0 +1,62 @@
+// Package provider holds the adapters that send chat requests to a model.
+package provider
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/uoft-tmi/ai-gateway/internal/ports"
+)
+
+const maxReplyBytes = 10 << 20
+
+// OpenAICompatible calls an OpenAI-style /v1/chat/completions endpoint without
+// authentication, which is enough for the mock provider.
+type OpenAICompatible struct {
+	url    string
+	client *http.Client
+}
+
+// NewOpenAICompatible returns a Provider for the server at baseURL.
+func NewOpenAICompatible(baseURL string, client *http.Client) *OpenAICompatible {
+	return &OpenAICompatible{
+		url:    strings.TrimRight(baseURL, "/") + "/v1/chat/completions",
+		client: client,
+	}
+}
+
+// Complete implements ports.Provider.
+func (p *OpenAICompatible) Complete(ctx context.Context, r ports.Request) (json.RawMessage, error) {
+	body, err := json.Marshal(r)
+	if err != nil {
+		return nil, fmt.Errorf("encode provider request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.url, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("build provider request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("call provider: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("provider returned status %d", resp.StatusCode)
+	}
+	reply, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes))
+	if err != nil {
+		return nil, fmt.Errorf("read provider reply: %w", err)
+	}
+	if !json.Valid(reply) {
+		return nil, errors.New("provider returned invalid JSON")
+	}
+	return reply, nil
+}
