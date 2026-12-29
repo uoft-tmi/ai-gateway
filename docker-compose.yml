@@ -4,6 +4,8 @@ services:
     environment:
       LISTEN_ADDR: 0.0.0.0:8080
       PROVIDER_URL: http://mockprovider:9000
+      GATEWAY_KEYS: ${GATEWAY_KEYS:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

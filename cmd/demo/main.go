@@ -23,23 +23,38 @@ import (
 
 func main() {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
-	prompts := []string{
-		"Write a reply to jane@example.com",
-		"Why does my key sk-" + strings.Repeat("x", 24) + " not work?",
+	steps := []step{
+		{"unknown app", false, "Hello, let me in"},
+		{"known app", true, "Write a reply to jane@example.com"},
+		{"known app", true, "Why does my key sk-" + strings.Repeat("x", 24) + " not work?"},
 	}
 	if len(os.Args) > 1 {
-		prompts = []string{strings.Join(os.Args[1:], " ")}
+		steps = []step{{"known app", true, strings.Join(os.Args[1:], " ")}}
 	}
-	for _, p := range prompts {
-		if err := run(os.Stdout, p, 30*time.Millisecond); err != nil {
+	for _, s := range steps {
+		if err := run(os.Stdout, s, 30*time.Millisecond); err != nil {
 			fmt.Fprintln(os.Stderr, "demo failed:", err)
 			os.Exit(1)
 		}
 	}
 }
 
-// run sends one prompt through the gateway and prints each step.
-func run(out io.Writer, prompt string, delay time.Duration) error {
+type step struct {
+	caller string
+	hasKey bool
+	prompt string
+}
+
+// run sends one prompt through the gateway and prints what happens to it.
+func run(out io.Writer, s step, delay time.Duration) error {
+	key, entry, err := gateway.NewKey("demo")
+	if err != nil {
+		return err
+	}
+	keys, err := gateway.ParseKeys(entry)
+	if err != nil {
+		return err
+	}
 	received := make(chan string, 1)
 	provider := httptest.NewServer(&mockllm.Server{
 		Delay:     delay,
@@ -47,6 +62,8 @@ func run(out io.Writer, prompt string, delay time.Duration) error {
 	})
 	defer provider.Close()
 	gw := httptest.NewServer((&gateway.Gateway{
+		Keys:     keys,
+		Limiter:  gateway.NewMemoryLimiter(60),
 		Detector: gateway.Regex{},
 		Policy:   gateway.RedactEmails{},
 		Provider: gateway.NewHTTPProvider(provider.URL, provider.Client()),
@@ -55,13 +72,20 @@ func run(out io.Writer, prompt string, delay time.Duration) error {
 
 	body, err := json.Marshal(gateway.Request{
 		Model: "mock", Stream: true,
-		Messages: []gateway.Message{{Role: "user", Content: prompt}},
+		Messages: []gateway.Message{{Role: "user", Content: s.prompt}},
 	})
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "\nYOU SENT\n  %s\n", prompt)
-	resp, err := http.Post(gw.URL+"/v1/chat/completions", "application/json", bytes.NewReader(body))
+	fmt.Fprintf(out, "\nYOU SENT (%s)\n  %s\n", s.caller, s.prompt)
+	req, err := http.NewRequest(http.MethodPost, gw.URL+"/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	if s.hasKey {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -78,7 +102,13 @@ func run(out io.Writer, prompt string, delay time.Duration) error {
 	fmt.Fprint(out, "\nYOU GOT BACK\n  ")
 	defer fmt.Fprint(out, "\n\n"+strings.Repeat("-", 60)+"\n")
 	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintf(out, "%s (%s)", http.StatusText(resp.StatusCode), resp.Header.Get("X-Gateway-Action"))
+		var reply struct {
+			Error struct{ Message string }
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%d %s: %s", resp.StatusCode, http.StatusText(resp.StatusCode), reply.Error.Message)
 		return nil
 	}
 	return printReply(out, resp.Body)

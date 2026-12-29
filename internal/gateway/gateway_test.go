@@ -99,9 +99,11 @@ func TestChat(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gw := &Gateway{Detector: tt.detector, Policy: tt.policy, Provider: tt.provider}
+			keys, auth := testKey(t, "app")
+			gw := &Gateway{Keys: keys, Limiter: NewMemoryLimiter(60), Detector: tt.detector, Policy: tt.policy, Provider: tt.provider}
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(tt.body))
+			req.Header.Set("Authorization", auth)
 			gw.Handler().ServeHTTP(rec, req)
 
 			if rec.Code != tt.status || tt.provider.calls != tt.forwarded {
