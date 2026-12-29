@@ -2,9 +2,10 @@
 
 [![CI](https://github.com/uoft-tmi/ai-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/uoft-tmi/ai-gateway/actions/workflows/ci.yml)
 
-AI Gateway keeps private data out of prompts sent to AI providers. It replaces
-email addresses with placeholders before a prompt leaves, then restores them in
-the reply.
+AI Gateway is a security checkpoint between your apps and AI providers. It
+checks who is asking, limits how often they can ask, and keeps private data out
+of prompts. Email addresses are replaced before a prompt leaves, then restored
+in the reply.
 
 ```
 You send            Write a reply to jane@example.com
@@ -36,9 +37,9 @@ go run ./cmd/demo "Email sam@example.com and alex@example.com about lunch"
 ## How it works
 
 ```
-prompt ──▶ detect ──▶ decide ──▶ redact ──▶ provider
-                                               │
-you    ◀────────────── restore ◀───────────────┘
+app ──▶ check key ──▶ rate limit ──▶ detect ──▶ decide ──▶ redact ──▶ provider
+                                                                         │
+app ◀─────────────────────────── restore ◀───────────────────────────────┘
 ```
 
 | Found in the prompt | What happens |
@@ -47,32 +48,43 @@ you    ◀────────────── restore ◀─────�
 | Email addresses | Replaced with placeholders, then restored in the reply |
 | API keys, access tokens or private keys | Blocked |
 
-- **Fails closed:** if detection, the policy or redaction fails, nothing is
-  forwarded.
+- **Known callers only:** each app has its own key. The gateway stores only a
+  hash of it.
+- **Fails closed:** if any check fails, nothing is forwarded.
 - **Streams replies:** text is passed on as it arrives, even when a placeholder
   is split across several pieces.
 - **Keeps requests separate:** original values are held in memory for one
-  request only. Prompts and detected values are never logged.
+  request only. Prompts, detected values and keys are never logged.
 
 ## Run the gateway
 
-Start the gateway and mock provider with Docker:
+**1. Create a key** for each app that will use the gateway:
 
 ```sh
-docker compose up --build
+go run ./cmd/gateway newkey my-app
 ```
 
-Or with Go, in two terminals:
+This prints the key for the app, and a `GATEWAY_KEYS` setting for the gateway.
+
+**2. Start the gateway** and a mock provider, in two terminals:
 
 ```sh
 go run ./mockprovider
+```
+
+```sh
+export GATEWAY_KEYS=my-app:...   # from step 1
 go run ./cmd/gateway
 ```
 
-Then send a request:
+Or, with Docker, put the `GATEWAY_KEYS` line in a file named `.env` and run
+`docker compose up --build`.
+
+**3. Send a request** with the app's key:
 
 ```sh
 curl -N http://localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer gw_..." \
   -H "Content-Type: application/json" \
   -d '{"model": "mock", "stream": true, "messages": [{"role": "user", "content": "Write a reply to jane@example.com"}]}'
 ```
@@ -81,6 +93,8 @@ curl -N http://localhost:8080/v1/chat/completions \
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `GATEWAY_KEYS` | Required | Allowed callers, as `id:hash` separated by commas |
+| `RATE_LIMIT_PER_MINUTE` | `60` | Requests each caller can make per minute |
 | `LISTEN_ADDR` | `127.0.0.1:8080` | Address the gateway listens on |
 | `PROVIDER_URL` | `http://localhost:9000` | Base URL of an OpenAI-compatible provider |
 
@@ -94,7 +108,9 @@ fields are rejected, so that nothing is forwarded without being checked. The
 | --- | --- |
 | `200` | Forwarded, with any emails redacted |
 | `400` | Invalid request or unsupported field |
+| `401` | Missing or invalid gateway key |
 | `403` | Blocked by the policy |
+| `429` | Over the rate limit; `Retry-After` says how many seconds to wait |
 | `502` | The provider failed |
 | `503` | A safety check failed, so nothing was forwarded |
 
@@ -108,6 +124,8 @@ fields are rejected, so that nothing is forwarded without being checked. The
 - Placeholders are also restored inside links. A malicious document in a prompt
   could use that to leak an email, so don't use untrusted content yet.
 - Providers that need an API key aren't supported yet.
+- Rate limits are kept in memory, so they reset on restart and aren't shared
+  between gateway instances.
 
 ## Project structure
 
@@ -115,7 +133,7 @@ fields are rejected, so that nothing is forwarded without being checked. The
 cmd/gateway/        gateway server
 cmd/demo/           terminal demo
 mockprovider/       mock provider server
-internal/gateway/   detection, policy, redaction and streaming
+internal/gateway/   keys, limits, detection, policy, redaction and streaming
 internal/mockllm/   canned replies
 ```
 

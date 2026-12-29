@@ -16,31 +16,39 @@ import (
 
 const testTimeout = 5 * time.Second
 
+// testServer is a running gateway and the Authorization header it accepts.
+type testServer struct {
+	URL, auth string
+}
+
 // startGateway runs a real gateway in front of a fake provider.
-func startGateway(t *testing.T, provider http.HandlerFunc) *httptest.Server {
+func startGateway(t *testing.T, provider http.HandlerFunc) testServer {
 	t.Helper()
+	keys, auth := testKey(t, "app")
 	p := httptest.NewServer(provider)
 	t.Cleanup(p.Close)
 	gw := httptest.NewUnstartedServer((&Gateway{
+		Keys: keys, Limiter: NewMemoryLimiter(60),
 		Detector: Regex{}, Policy: RedactEmails{}, Provider: NewHTTPProvider(p.URL, p.Client()),
 	}).Handler())
 	gw.Config.ReadTimeout = 200 * time.Millisecond
 	gw.Start()
 	t.Cleanup(gw.Close)
-	return gw
+	return testServer{URL: gw.URL, auth: auth}
 }
 
-func post(ctx context.Context, url, content string, stream bool) (*http.Response, error) {
+func post(ctx context.Context, gw testServer, content string, stream bool) (*http.Response, error) {
 	body, err := json.Marshal(Request{
 		Model: "mock", Stream: stream, Messages: []Message{{Role: "user", Content: content}},
 	})
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+"/v1/chat/completions", strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, gw.URL+"/v1/chat/completions", strings.NewReader(string(body)))
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("Authorization", gw.auth)
 	return http.DefaultClient.Do(req)
 }
 
@@ -107,7 +115,7 @@ func TestRedactsAndRestores(t *testing.T) {
 				sendEvent(w, "", `"stop"`)
 				_, _ = io.WriteString(w, "data: [DONE]\n\n")
 			})
-			resp, err := post(testContext(t), gw.URL, "Reply to jane@example.com", stream)
+			resp, err := post(testContext(t), gw, "Reply to jane@example.com", stream)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -144,7 +152,7 @@ func TestStreamFlushesHeldText(t *testing.T) {
 			sendEvent(w, "ends with [EMA", finish)
 			_, _ = io.WriteString(w, "data: [DONE]\n\n")
 		})
-		resp, err := post(testContext(t), gw.URL, "a@b.com", true)
+		resp, err := post(testContext(t), gw, "a@b.com", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +180,7 @@ func TestStreamIsImmediateAndOutlivesReadTimeout(t *testing.T) {
 		sendEvent(w, "two", `"stop"`)
 		_, _ = io.WriteString(w, "data: [DONE]\n\n")
 	})
-	resp, err := post(testContext(t), gw.URL, "hi", true)
+	resp, err := post(testContext(t), gw, "hi", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +207,7 @@ func TestDisconnectCancelsProvider(t *testing.T) {
 		}
 	})
 	ctx, cancel := context.WithCancel(testContext(t))
-	resp, err := post(ctx, gw.URL, "hi", true)
+	resp, err := post(ctx, gw, "hi", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +228,7 @@ func TestBrokenStreamsReportAnError(t *testing.T) {
 				sendEvent(w, "one", "null")
 				_, _ = io.WriteString(w, after)
 			})
-			resp, err := post(testContext(t), gw.URL, "hi", true)
+			resp, err := post(testContext(t), gw, "hi", true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -246,7 +254,7 @@ func TestConcurrentUsersGetTheirOwnValues(t *testing.T) {
 	for i := range 30 {
 		wg.Go(func() {
 			email := fmt.Sprintf("user%d@example.com", i)
-			resp, err := post(ctx, gw.URL, email, true)
+			resp, err := post(ctx, gw, email, true)
 			if err != nil {
 				t.Error(err)
 				return

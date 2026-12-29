@@ -1,5 +1,6 @@
-// Package gateway scans chat requests for sensitive data. It redacts or blocks
-// what it finds, and restores redacted values in the reply.
+// Package gateway checks who is calling, then scans chat requests for sensitive
+// data. It redacts or blocks what it finds, and restores redacted values in the
+// reply.
 package gateway
 
 import (
@@ -8,16 +9,20 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 )
 
 const maxRequestBytes = 1 << 20
 
-// Gateway is the HTTP handler. Each request is scanned, decided on, and
-// forwarded only if the action is Allow or Redact. If any step before that
-// fails, nothing is forwarded.
+// Gateway is the HTTP handler. Each caller is identified and rate limited. The
+// request is then scanned, decided on, and forwarded only if the action is
+// Allow or Redact. If any step before that fails, nothing is forwarded.
 type Gateway struct {
+	Keys     Keys
+	Limiter  Limiter
 	Detector Detector
 	Policy   Policy
 	Provider Provider
@@ -33,10 +38,31 @@ func (g *Gateway) Handler() http.Handler {
 	return mux
 }
 
-// chat never logs request content or detected values.
+// chat never logs request content, detected values or gateway keys.
 func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
 	id := rand.Text()
 	w.Header().Set("X-Request-ID", id)
+
+	keyID, ok := g.Keys.identify(r)
+	if !ok {
+		slog.Info("caller rejected", "request_id", id)
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeError(w, http.StatusUnauthorized, "invalid_key", "missing or invalid gateway key")
+		return
+	}
+	ok, wait, err := g.Limiter.Allow(r.Context(), keyID)
+	if err != nil {
+		slog.Error("rate limiter failed", "request_id", id, "key_id", keyID, "error", err)
+		writeError(w, http.StatusServiceUnavailable, "limiter_failed", "request was not forwarded")
+		return
+	}
+	if !ok {
+		slog.Info("rate limited", "request_id", id, "key_id", keyID)
+		seconds := max(1, int(math.Ceil(wait.Seconds())))
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")
+		return
+	}
 
 	req, err := decode(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	if err != nil {
@@ -61,7 +87,7 @@ func (g *Gateway) chat(w http.ResponseWriter, r *http.Request) {
 	if action == Redact && len(inModel) > 0 {
 		action = Block // a redacted model name would be meaningless
 	}
-	slog.Info("decision", "request_id", id, "action", action, "findings", len(findings))
+	slog.Info("decision", "request_id", id, "key_id", keyID, "action", action, "findings", len(findings))
 	w.Header().Set("X-Gateway-Action", string(action))
 
 	var red *redaction
