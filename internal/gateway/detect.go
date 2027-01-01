@@ -35,6 +35,9 @@ var patterns = []struct {
 	{"credential", regexp.MustCompile(`-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----`), nil},
 	// 13 to 19 digits, optionally separated by single spaces or dashes.
 	{"card_number", regexp.MustCompile(`\b\d(?:[ -]?\d){12,18}\b`), validCard},
+	// North American numbers: optional +1, area code with or without
+	// parentheses, then 3 and 4 digits, separated by spaces, dots or dashes.
+	{"phone", regexp.MustCompile(`(?:\+1[ .-]?)?(?:\(\d{3}\)[ .-]?|\b\d{3}[ .-]?)\d{3}[ .-]?\d{4}\b`), validPhone},
 }
 
 // Regex detects emails and common credentials with regular expressions.
@@ -93,4 +96,23 @@ func luhnValid(digits string) bool {
 		double = !double
 	}
 	return sum%10 == 0
+}
+
+// validPhone reports whether a phone candidate is a plausible North American
+// number. Area codes and exchanges can't start with 0 or 1, and bare runs of
+// digits are skipped because they are usually IDs, not phone numbers.
+func validPhone(s string) bool {
+	if !strings.ContainsAny(s, " .-()+") {
+		return false
+	}
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, s)
+	if len(digits) == 11 {
+		digits = digits[1:] // drop the +1 country code
+	}
+	return len(digits) == 10 && digits[0] >= '2' && digits[3] >= '2'
 }

@@ -99,10 +99,9 @@ func TestRegexCards(t *testing.T) {
 			}
 			var got []string
 			for _, f := range findings {
-				if f.Category != "card_number" {
-					t.Fatalf("unexpected category %q", f.Category)
+				if f.Category == "card_number" {
+					got = append(got, tt.text[f.Start:f.End])
 				}
-				got = append(got, tt.text[f.Start:f.End])
 			}
 			if !slices.Equal(got, tt.want) {
 				t.Fatalf("got %q, want %q", got, tt.want)
@@ -127,6 +126,45 @@ func TestLuhnValid(t *testing.T) {
 		t.Run(tt.digits, func(t *testing.T) {
 			if got := luhnValid(tt.digits); got != tt.want {
 				t.Errorf("luhnValid(%q) = %v, want %v", tt.digits, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRegexPhones(t *testing.T) {
+	// 555 numbers are reserved for fiction.
+	tests := []struct {
+		text string
+		want []string
+	}{
+		{"call 416-555-0199 today", []string{"416-555-0199"}},
+		{"call 416.555.0199", []string{"416.555.0199"}},
+		{"call 416 555 0199", []string{"416 555 0199"}},
+		{"call (416) 555-0199", []string{"(416) 555-0199"}},
+		{"call +1 416-555-0199", []string{"+1 416-555-0199"}},
+		{"call +1-416-555-0199", []string{"+1-416-555-0199"}},
+		{"id 4165550199", nil},
+		{"code 123-555-0199", nil},
+		{"code 416-155-0199", nil},
+		{"date 2027-01-01", nil},
+		{"version 4.16.555.0199", nil},
+		{"order 41655501991234", nil},
+		{"card 4111 1111 1111 1111", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.text, func(t *testing.T) {
+			findings, err := Regex{}.Detect(context.Background(), tt.text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, f := range findings {
+				if f.Category == "phone" {
+					got = append(got, tt.text[f.Start:f.End])
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
 	}
