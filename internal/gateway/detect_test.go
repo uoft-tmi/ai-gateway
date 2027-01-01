@@ -75,3 +75,59 @@ func TestRegexCancelled(t *testing.T) {
 		t.Fatal("want an error, so the text is not forwarded")
 	}
 }
+
+func TestRegexCards(t *testing.T) {
+	// Public test card numbers, not real cards.
+	tests := []struct {
+		text string
+		want []string
+	}{
+		{"card 4111111111111111 thanks", []string{"4111111111111111"}},
+		{"card 4111 1111 1111 1111 thanks", []string{"4111 1111 1111 1111"}},
+		{"card 4111-1111-1111-1111 thanks", []string{"4111-1111-1111-1111"}},
+		{"amex 378282246310005", []string{"378282246310005"}},
+		{"one digit off 4111111111111112", nil},
+		{"order 1234567890123", nil},
+		{"call 416-555-0199", nil},
+		{"id 41111111111111110000000", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.text, func(t *testing.T) {
+			findings, err := Regex{}.Detect(context.Background(), tt.text)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, f := range findings {
+				if f.Category != "card_number" {
+					t.Fatalf("unexpected category %q", f.Category)
+				}
+				got = append(got, tt.text[f.Start:f.End])
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLuhnValid(t *testing.T) {
+	tests := []struct {
+		digits string
+		want   bool
+	}{
+		{"4111111111111111", true},
+		{"79927398713", true},
+		{"4111111111111112", false},
+		{"411111111111111", false},
+		{"4111 1111 1111 1111", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.digits, func(t *testing.T) {
+			if got := luhnValid(tt.digits); got != tt.want {
+				t.Errorf("luhnValid(%q) = %v, want %v", tt.digits, got, tt.want)
+			}
+		})
+	}
+}
