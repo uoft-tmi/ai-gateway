@@ -1,0 +1,43 @@
+{"text": "Can you draft a reply to jane.smith@example.com about the meeting?", "findings": [{"category": "email", "value": "jane.smith@example.com"}]}
+{"text": "Forward this to a.b@example.org and c.d@example.net please", "findings": [{"category": "email", "value": "a.b@example.org"}, {"category": "email", "value": "c.d@example.net"}]}
+{"text": "cc team@example.com, then reply to team@example.com again", "findings": [{"category": "email", "value": "team@example.com"}, {"category": "email", "value": "team@example.com"}]}
+{"text": "Zoë's address is zoë@example.com", "findings": [{"category": "email", "value": "zoë@example.com"}]}
+{"text": "Send the invoice to first_last+billing@example.ca.", "findings": [{"category": "email", "value": "first_last+billing@example.ca"}]}
+{"text": "My work email is j.doe@mail.example.edu, personal is jd@example.io", "findings": [{"category": "email", "value": "j.doe@mail.example.edu"}, {"category": "email", "value": "jd@example.io"}]}
+{"text": "Email (sam@example.com) if anything breaks", "findings": [{"category": "email", "value": "sam@example.com"}]}
+{"text": "Why does my key sk-xxxxxxxxxxxxxxxxxxxxxxxx return 401?", "findings": [{"category": "credential", "value": "sk-xxxxxxxxxxxxxxxxxxxxxxxx"}]}
+{"text": "Our config has AKIAIOSFODNN7EXAMPLE in it, is that bad?", "findings": [{"category": "credential", "value": "AKIAIOSFODNN7EXAMPLE"}]}
+{"text": "export OPENAI_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxx", "findings": [{"category": "credential", "value": "sk-xxxxxxxxxxxxxxxxxxxxxxxx"}]}
+{"text": "Charge card 4111111111111111 for the order", "findings": [{"category": "card_number", "value": "4111111111111111"}]}
+{"text": "My card is 4111 1111 1111 1111, expiry next year", "findings": [{"category": "card_number", "value": "4111 1111 1111 1111"}]}
+{"text": "Use 5555-5555-5555-4444 for the test payment", "findings": [{"category": "card_number", "value": "5555-5555-5555-4444"}]}
+{"text": "Amex 378282246310005 was declined", "findings": [{"category": "card_number", "value": "378282246310005"}]}
+{"text": "Try 4012888888881881 or 6011111111111117", "findings": [{"category": "card_number", "value": "4012888888881881"}, {"category": "card_number", "value": "6011111111111117"}]}
+{"text": "Refund to 5105 1051 0510 5100 please", "findings": [{"category": "card_number", "value": "5105 1051 0510 5100"}]}
+{"text": "Call me at 416-555-0199 after 5", "findings": [{"category": "phone", "value": "416-555-0199"}]}
+{"text": "Office: (647) 555-0123", "findings": [{"category": "phone", "value": "(647) 555-0123"}]}
+{"text": "Reach the front desk on +1 905 555 0142", "findings": [{"category": "phone", "value": "+1 905 555 0142"}]}
+{"text": "Text 416.555.0188 or 437-555-0111", "findings": [{"category": "phone", "value": "416.555.0188"}, {"category": "phone", "value": "437-555-0111"}]}
+{"text": "Hi, I'm at jane@example.com or 416-555-0177, card 4111111111111111", "findings": [{"category": "email", "value": "jane@example.com"}, {"category": "phone", "value": "416-555-0177"}, {"category": "card_number", "value": "4111111111111111"}]}
+{"text": "Key AKIAIOSFODNN7EXAMPLE belongs to ops@example.com", "findings": [{"category": "credential", "value": "AKIAIOSFODNN7EXAMPLE"}, {"category": "email", "value": "ops@example.com"}]}
+{"text": "My UK number is +44 20 7946 0958", "findings": [{"category": "phone", "value": "+44 20 7946 0958"}]}
+{"text": "call me at 4165550199 tonight", "findings": [{"category": "phone", "value": "4165550199"}]}
+{"text": "Bangladesh office: +880 1712-345678", "findings": [{"category": "phone", "value": "+880 1712-345678"}]}
+{"text": "Summarize the Q3 report in three bullet points", "findings": []}
+{"text": "My email isn't working, what should I check?", "findings": []}
+{"text": "Follow us @example_handle for updates", "findings": []}
+{"text": "Log in as user@localhost on the dev box", "findings": []}
+{"text": "Order 1234567890123 shipped yesterday", "findings": []}
+{"text": "Reference number 1000000000009 is on the form", "findings": []}
+{"text": "The ISBN is 978-0-306-40615-7", "findings": []}
+{"text": "Released on 2027-01-01 as version 4.16.555", "findings": []}
+{"text": "Timestamp 202701010900 in the logs", "findings": []}
+{"text": "Request id 123e4567-e89b-12d3-a456-426614174000 failed", "findings": []}
+{"text": "Commit 694ce4df2fc3e9c71040a158435ce0bbc98dc87a broke the build", "findings": []}
+{"text": "The total was $1,234,567.89", "findings": []}
+{"text": "Extension 555-0199 on the internal line", "findings": []}
+{"text": "Room 416 555 is booked", "findings": []}
+{"text": "Tracking 41111111111111110000000 is delayed", "findings": []}
+{"text": "Use the sk- prefix for keys, like the docs say", "findings": []}
+{"text": "AKIA is the prefix AWS uses for access key IDs", "findings": []}
+{"text": "Write a regex that matches emails like name@domain", "findings": []}
